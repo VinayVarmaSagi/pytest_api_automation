@@ -105,12 +105,16 @@ class ResponseValidator:
 
     @staticmethod
     @lru_cache(maxsize=None)  # order matters: @staticmethod must be on top on Python 3.9
+    #Decorators apply bottom-up. So lru_cache wraps the plain function first, then staticmethod wraps the cached version.
     #lru cache reads file and returns the stored dict
     def _load_schema(schema_name):
         # cached -> each schema file is read from disk once per test session
         # the same dict is returned every call, so never mutate the returned schema
+        #Every caller gets the same dict object from the cache. If one test did schema["required"].remove("email"), every later test would use the damaged schema for the rest of the session.
         with open(SCHEMA_DIR / f"{schema_name}.json") as f:
             return json.load(f)
+        #This builds the path schemas/user.json and opens it. with makes sure the file is closed even if an error happens. json.load(f) parses the file into a dict.
+
 
     @staticmethod
     @lru_cache(maxsize=None)
@@ -121,11 +125,16 @@ class ResponseValidator:
             (path.name, Resource.from_contents(json.loads(path.read_text())))
             for path in SCHEMA_DIR.glob("*.json")
         ]
+        #SCHEMA_DIR.glob("*.json") finds every .json file in schemas/.
+        #path.read_text() reads it, and json.loads(...) turns it into a dict. (loads takes a string. load takes an open file.)
+        #Resource.from_contents(...) wraps the dict as a resource the referencing library understands. This is the line that reads $schema and raised CannotDetermineSpecification when user_v1.json was in the folder.
+        #(path.name, ...) pairs each resource with its filename, like ("user.json", <Resource>).
         return Registry().with_resources(resources)
+        #This builds the lookup table. If a schema contains "$ref": "user.json", the validator resolves that filename to the right schema through this registry.
 
     @staticmethod
     def validate_json_schema(response_json, schema_name):
-        # contract check against schemas/<schema_name>.json (Pydantic check stays in validate_schema)
+        # schema check against schemas/<schema_name>.json (Pydantic check stays in validate_schema)
         schema = ResponseValidator._load_schema(schema_name)
         Draft7Validator.check_schema(
             schema)  # SchemaError if the schema FILE is broken (validate() did this for us; Draft7Validator doesn't)
@@ -149,15 +158,28 @@ class ResponseValidator:
 
     @staticmethod
     def validate_contract(data, contract: Type[BaseModel]):
-        # Accepts one dict (GET /users/{id}) or a list (GET /users),
+        # data is parsed JSON : Accepts one dict (GET /users/{id}) or a list (GET /users),
         # so one method covers both single and list endpoints
+
+        #Type[BaseModel] means a class that inherits from BaseModel (ex UserContract class) not an instance of you.
+        #if data is already a list, its used as is. if its single dict, it gets wrapped in a list. This way lets one loop handle both GET/users and GET/users/{id}
         items = data if isinstance(data, list) else [data]
+
+        #enumerate gives the position along with each item, so error message can say which user failed
         for index, item in enumerate(items):
             try:
                 contract.model_validate(item)  # Pydantic v1: contract.parse_obj(item)
+                #builds a UserContract from dictionary, checking the types, required files and Literal values.
+
             except ValidationError as e:
-                # AssertionError makes pytest report a test failure, not a crash;
-                # "from None" hides the noisy chained traceback
+                #catches only Pydantic validation failures, any other kind of error still surfaces as real bug
+
+                # AssertionError: same failure type as our other validators, and lets
+                # test_backward_compat use pytest.raises(AssertionError, match="Contract violation")
+                # "from None" drops the chained ValidationError traceback, since {e} already includes it - None avoids printing same error twice
                 raise AssertionError(
                     f"Contract violation at item {index} (id={item.get('id')}):\n{e}"
                 ) from None
+        #Note if any test fails during setup or teardown (whether its ValidationError or any error)- then its classified as ERROR ie in outputlog/report, if during test call(in test case) - its categorised as FAILURE , this is done by pytest
+        #Pytest runs each test in three phases: setup (fixtures), call (the test body) and teardown (fixture cleanup). Any exception during call counts as a test failure. Any exception during setup or teardown counts as an error, because the test never got a fair chance to run.
+        #if both Validation and Assertion Error are added in the flow - which one gets printed in log? Ans : Pytest always reports the last exception raised, the one that actually left your test. With the conversion, ValidationError gets caught and replaced, so AssertionError is what leaves.

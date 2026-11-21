@@ -1,13 +1,15 @@
 import requests
 import logging
+import time
 
 class APIClient:
 
-    def __init__(self,base_url,headers=None,timeout=10,auth_manager=None,session=None):
+    def __init__(self,base_url,headers=None,timeout=10,auth_manager=None,session=None,max_retries=3):
         self.base_url=base_url
         self.timeout=timeout
         self.session=session or requests.Session()#for same Session across requests to avoid multiple TCP handshakes
         self.session.headers.update(headers or {})
+        self.max_retries = max_retries  # 0 = no retries; handy for a test that WANTS to see the raw 429
 
         self.logger=logging.getLogger(__name__)
 
@@ -26,15 +28,25 @@ class APIClient:
             request_headers["Authorization"] = f"Bearer {auth}"#per-call override; requests merges this on top of session.headers, so it wins for this one call only
 
         self.logger.info(f"request being called for {method} with URL:{self.base_url + path}")
-        response=self.session.request(
-            method,
-            self.base_url+path,
-            params=params,
-            json=json,
-            timeout=timeout or self.timeout,
-            headers=request_headers or None,
-            cookies=cookies
-        )
+
+        #total 3 retries for each API Call -not per test worker
+        for attempt in range(self.max_retries + 1):  # 1 original try + N retries
+            response = self.session.request(
+                method,
+                self.base_url + path,
+                params=params,
+                json=json,
+                timeout=timeout or self.timeout,
+                headers=request_headers or None,
+                cookies=cookies
+            )
+            # 429 = server REJECTED the request without processing it, so retrying is safe for every method, even POST
+            if response.status_code != 429 or attempt == self.max_retries:
+                break  # success/other error, or out of retries → stop
+            wait = self._retry_wait(response, attempt)
+            self.logger.warning(f"429 on {method} {path}, retry {attempt + 1}/{self.max_retries} in {wait}s")
+            time.sleep(wait)
+
         modified_response_code=f'{str(response.status_code)[0]}XX'
         valid_status_codes = ['2XX','3XX']
         if modified_response_code in valid_status_codes:
@@ -42,6 +54,20 @@ class APIClient:
         else:
             self.logger.warning(f'invalid response code we get, ideally they should be from the list : {valid_status_codes}')
         return response
+
+    @staticmethod
+    def _retry_wait(response, attempt, max_wait=30):
+        #gets either None or string like "5"
+        hint = response.headers.get("Retry-After") or response.headers.get("X-RateLimit-Reset")
+        try:
+            wait = int(hint)
+            #int(None) throws TypeError, int("Wed, 21 Nov 2026 08:00:00 GMT")
+        except (TypeError, ValueError):
+            wait = 2 ** attempt
+        return min(max(wait, 1), max_wait)
+        # Wait time: use the server's Retry-After / X-RateLimit-Reset header if it's a number;
+        # if the header is missing or not a number, fall back to exponential backoff (2 ** attempt → 1, 2, 4s).
+        # Always clamped between 1s (no instant retry) and max_wait (30s, guards against timestamp headers).
 
     def get(self,path,params=None,timeout=None,headers=None,cookies=None,auth=None,path_params=None):
         return self._request("GET",path,params=params,timeout=timeout,headers=headers,cookies=cookies,auth=auth,path_params=path_params)
