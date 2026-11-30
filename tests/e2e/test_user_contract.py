@@ -4,15 +4,8 @@ from framework.builders.request_builder import RequestBuilder
 from framework.contract.user_contract import UserContract
 from framework.validators.response_validator import ResponseValidator
 
-# Two layers of checks on purpose:
-#   validate_json_schema -> full shape of the gorest response (schema test)
-#   validate_contract    -> only the fields OUR tests depend on (consumer contract)
-# A dropped field we never use fails the schema check but not the contract.
-
-
 @pytest.mark.contract
 def test_list_users_honor_contract(api_client):
-    # List endpoint: every item must satisfy the contract, not just the first one
     get_response = api_client.get("public/v2/users")
     ResponseValidator.validate_status_code(get_response, 200)
 
@@ -43,8 +36,6 @@ def test_create_user_response_matches_schema(api_client, test_data):
         ResponseValidator.validate_json_schema(post_response_json, "user")
         ResponseValidator.validate_contract(post_response_json, UserContract)
     finally:
-        # cleanup runs even if a schema/contract assertion fails,
-        # so test users don't pile up in gorest
         delete_response = api_client.delete(f"public/v2/users/{user_id}")
         assert delete_response.status_code in (204, 404), (
             f"failed in teardown step, got {delete_response.status_code}"

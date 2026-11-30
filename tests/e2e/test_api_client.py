@@ -1,15 +1,13 @@
 import json
 import pytest
 import time
-#from framework.client.api_client import APIClient
 from framework.builders.request_builder import RequestBuilder
 from framework.models.user import User
-#from framework.auth.auth_manager import AuthManager
 from framework.validators.response_validator import ResponseValidator
 
 #@pytest.mark.smoek will fail as this is mistyped and not matching with markers in pytest.ini
 @pytest.mark.smoke
-def test_get_created_user(api_client, create_user):#composite fixture uses create user fixture and api_fixtures
+def test_get_created_user(api_client, create_user):
     response = api_client.get(f"public/v2/users/{create_user['id']}")
     assert response.status_code == 200
 

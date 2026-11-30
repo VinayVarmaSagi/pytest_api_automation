@@ -3,7 +3,6 @@ import pytest
 from framework.validators.response_validator import ResponseValidator
 from framework.builders.request_builder import RequestBuilder
 
-# Known-good baseline. Each test breaks exactly ONE thing in a copy of it.
 VALID_USER = {
     "id": 1,
     "name": "Nikky",
@@ -12,9 +11,7 @@ VALID_USER = {
     "status": "active",
 }
 
-REMOVE = object()  # sentinel: "delete this field" (None can't be used - None is a real value to test)
-#so we should use this only to avoid all other options which may be used in test ex like null, NONE
-
+REMOVE = object()
 @pytest.mark.parametrize(
     "field, value, expected_error",
     [
@@ -26,20 +23,17 @@ REMOVE = object()  # sentinel: "delete this field" (None can't be used - None is
     ],
 )
 def test_user_schema_rejects_contract_drift(field, value, expected_error):
-    user = dict(VALID_USER)  # copy so tests never mutate the shared baseline (shallow copy is enough: flat dict)
+    user = dict(VALID_USER)
     if value is REMOVE:
         del user[field]
     else:
         user[field] = value
 
-    # match= checks the failure is for the RIGHT reason, not just "something failed"
-    # re.escape because match= is a regex and our messages contain $ . ( ) '
-    with pytest.raises(AssertionError, match=re.escape(expected_error)):#escape makes every case check exactly the text you typed.
+    with pytest.raises(AssertionError, match=re.escape(expected_error)):
         ResponseValidator.validate_json_schema(user, "user")
 
 
 def test_user_schema_accepts_valid_baseline():
-    # guards the negative tests: if this fails, VALID_USER itself is broken
     ResponseValidator.validate_json_schema(VALID_USER, "user")
 
 def test_get_users_list_matches_schema(api_client,create_user):
@@ -50,7 +44,6 @@ def test_get_users_list_matches_schema(api_client,create_user):
     ResponseValidator.validate_json_schema(get_response.json(), "users_list")
 
 def test_get_single_user_matches_schema(api_client,create_user):
-    # borrow a real id from the list instead of hardcoding one (gorest data changes daily)
     userid = create_user["id"]
     get_response = api_client.get(f"public/v2/users/{userid}")
     ResponseValidator.validate_status_code(get_response, 200)
@@ -70,7 +63,6 @@ def test_create_user_response_matches_schema(api_client,test_data):
     ResponseValidator.validate_status_code(post_response, 201)
     ResponseValidator.validate_json_schema(post_response.json(), "user")
     post_response_json=post_response.json()
-    # cleanup so test users don't pile up in gorest
     user_id = post_response_json.get("id")
     delete_response = api_client.delete(f"public/v2/users/{user_id}")
     assert delete_response.status_code in (204, 404), (f"failed in teardown step , got {delete_response.status_code}")

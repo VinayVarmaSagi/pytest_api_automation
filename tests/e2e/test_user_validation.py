@@ -1,21 +1,17 @@
-#this test covers parametrize and payload matrix
-
 import pytest
 from data.user_factory import UserFactory
 from framework.utils.string_utils import generate_random_string
 
 @pytest.mark.parametrize("request_payload", [
-    pytest.param(  UserFactory.default_user(),id="created-user-1"), #usind id for differentiating in logs
+    pytest.param(  UserFactory.default_user(),id="created-user-1"),
     pytest.param( UserFactory.default_user(), id="created-user-2"),
-    #each row gets its own payload and doesnt override during the process be it test run or session or per worker
 ])
 
 
 @pytest.mark.regression
-def test_data_driven_get_method(request_payload,api_client):#fixtures are fetched during setup (before test execution and after collection)
+def test_data_driven_get_method(request_payload,api_client):
     response = api_client.post("public/v2/users", request_body=request_payload)
     assert response.status_code == 201
-    #its better to have this in fixture and delete the userid after tests so it doesnt put heavy load on gorest with unwanted data
 
 @pytest.mark.regression
 @pytest.mark.parametrize("name_length, expected_status, expected_message", [
@@ -26,10 +22,9 @@ def test_data_driven_get_method(request_payload,api_client):#fixtures are fetche
     pytest.param(None, 422, "can't be blank", id="missing-name-key")
 ])
 def test_boundary_values_name(name_length, expected_status, expected_message, api_client):
-    # building the payload at execution time so every run and retry gets a fresh unique email
     if name_length is None:
         payload = UserFactory.default_user()
-        payload.pop("name")  # key removed entirely, not sent as ""
+        payload.pop("name")
     else:
         name = generate_random_string(name_length) if name_length > 0 else ""
         payload = UserFactory.default_user(name=name)
@@ -38,7 +33,7 @@ def test_boundary_values_name(name_length, expected_status, expected_message, ap
     assert response.status_code == expected_status, response.text
 
     if expected_status == 422:
-        errors = response.json()   # list of {"field": ..., "message": ...}
+        errors = response.json()
 
 
         fields = [err["field"] for err in errors]
