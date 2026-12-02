@@ -3,9 +3,10 @@ import json
 from pathlib import Path
 from functools import lru_cache
 from jsonschema import Draft7Validator,FormatChecker
-from referencing import Registry, Resource
 from typing import Type
 from pydantic import BaseModel, ValidationError
+from referencing import Registry
+from referencing.jsonschema import DRAFT7
 
 SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schemas"
 class ResponseValidator:
@@ -77,31 +78,25 @@ class ResponseValidator:
        with open(SCHEMA_DIR / f"{schema_name}.json") as f:
             return json.load(f)
 
-
     @staticmethod
     @lru_cache(maxsize=None)
     def _schema_registry():
-        resources = [
-            (path.name, Resource.from_contents(json.loads(path.read_text())))
-            for path in SCHEMA_DIR.glob("*.json")
-        ]
-        return Registry().with_resources(resources)
+        registry = Registry()
+        for path in SCHEMA_DIR.glob("*.json"):
+            schema = ResponseValidator._load_schema(path.stem)
+            registry = registry.with_resource(path.name, DRAFT7.create_resource(schema))
+        return registry
 
     @staticmethod
     def validate_json_schema(response_json, schema_name):
         schema = ResponseValidator._load_schema(schema_name)
-        Draft7Validator.check_schema(
-            schema)
         validator = Draft7Validator(
             schema,
-            registry=ResponseValidator._schema_registry(),
-            format_checker=FormatChecker(),
+            registry=ResponseValidator._schema_registry(),  # resolves $ref to other schema files
+            format_checker=FormatChecker(),  # without it, "format": "email" is ignored
         )
-        errors = sorted(validator.iter_errors(response_json), key=lambda e: e.json_path)
-        assert not errors, (
-                f"Schema '{schema_name}' validation failed with {len(errors)} error(s):\n"
-                + "\n".join(f"  {e.json_path}: {e.message}" for e in errors)
-        )
+        errors = sorted(f"{e.json_path}: {e.message}" for e in validator.iter_errors(response_json))
+        assert not errors, f"Schema '{schema_name}' failed:\n" + "\n".join(errors)
 
     @staticmethod
     def validate_contract(data, contract: Type[BaseModel]):
