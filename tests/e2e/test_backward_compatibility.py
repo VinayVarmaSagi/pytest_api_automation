@@ -4,6 +4,8 @@ import pytest
 
 from framework.contract.user_contract import UserContract
 from framework.validators.response_validator import ResponseValidator
+from pydantic import ValidationError
+
 
 BASELINE_USER = {
     "id": 8640717,
@@ -63,5 +65,5 @@ def test_backward_compatibility(provider_change, should_pass):
     if should_pass:
         ResponseValidator.validate_contract(payload, UserContract)
     else:
-        with pytest.raises(AssertionError, match="Contract violation"):
+        with pytest.raises(ValidationError):
             ResponseValidator.validate_contract(payload, UserContract)

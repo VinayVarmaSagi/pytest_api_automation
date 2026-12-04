@@ -100,13 +100,7 @@ class ResponseValidator:
 
     @staticmethod
     def validate_contract(data, contract: Type[BaseModel]):
+        # Accepts one user (dict) or a list of users; raises ValidationError on any contract break
         items = data if isinstance(data, list) else [data]
-
-        for index, item in enumerate(items):
-            try:
-                contract.model_validate(item)
-            except ValidationError as e:
-
-               raise AssertionError(
-                    f"Contract violation at item {index} (id={item.get('id')}):\n{e}"
-                ) from None
+        for item in items:
+            contract.model_validate(item)

@@ -3,7 +3,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class UserContract(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="ignore",strict=True)
 
     id: int
     name: str

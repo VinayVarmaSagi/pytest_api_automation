@@ -19,7 +19,6 @@ def test_get_single_user_matches_schema(api_client, create_user):
     userid = create_user["id"]
     get_response = api_client.get(f"public/v2/users/{userid}")
     ResponseValidator.validate_status_code(get_response, 200)
-    ResponseValidator.validate_json_schema(get_response.json(), "user")
     ResponseValidator.validate_contract(get_response.json(), UserContract)
 
 
@@ -33,7 +32,6 @@ def test_create_user_response_matches_schema(api_client, test_data):
     user_id = post_response_json.get("id")
 
     try:
-        ResponseValidator.validate_json_schema(post_response_json, "user")
         ResponseValidator.validate_contract(post_response_json, UserContract)
     finally:
         delete_response = api_client.delete(f"public/v2/users/{user_id}")
