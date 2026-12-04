@@ -3,26 +3,27 @@ from http import HTTPStatus
 import pytest
 from framework.builders.request_builder import RequestBuilder
 from framework.validators.response_validator import ResponseValidator
-from framework.config.config import EXISTING_USER
 
-def test_get_is_idempotent(api_client):
-    get_response_1=api_client.get(f"public/v2/users/{EXISTING_USER}")
+def test_get_is_idempotent(api_client,create_user):
+    user_id = create_user.get("id")
+    get_response_1=api_client.get(f"public/v2/users/{user_id}")
     get_response_json_1=get_response_1.json()
     print(get_response_json_1)
     ResponseValidator.validate_response_time(get_response_1)
     ResponseValidator.validate_status_code(get_response_1,200)
 
-    get_response_2 = api_client.get(f"public/v2/users/{EXISTING_USER}")
+    get_response_2 = api_client.get(f"public/v2/users/{user_id}")
     get_response_json_2 = get_response_2.json()
     print(get_response_json_2)
     ResponseValidator.validate_response_time(get_response_2)
     ResponseValidator.validate_status_code(get_response_1,200)
     assert get_response_json_1==get_response_json_2
 
-def test_put_is_idempotent(api_client,test_data):
+def test_put_is_idempotent(api_client,test_data,create_user):
+    user_id = create_user.get("id")
     payload=test_data(name="vin va",status="inactive")
     request = RequestBuilder().build()
-    put_response_1=api_client.put(f"public/v2/users/{EXISTING_USER}",request_body=payload,**request)
+    put_response_1=api_client.put(f"public/v2/users/{user_id}",request_body=payload,**request)
     ResponseValidator.validate_response_time(put_response_1)
     ResponseValidator.validate_status_code(put_response_1,200)
     put_response_json_1 = put_response_1.json()
@@ -31,7 +32,7 @@ def test_put_is_idempotent(api_client,test_data):
     ResponseValidator.validate_response_field_value(put_response_json_1,"name","vin va")
 
 
-    put_response_2=api_client.put(f"public/v2/users/{EXISTING_USER}",request_body=payload,**request)
+    put_response_2=api_client.put(f"public/v2/users/{user_id}",request_body=payload,**request)
     ResponseValidator.validate_response_time(put_response_2)
     ResponseValidator.validate_status_code(put_response_2, 200)
     put_response_json_2 = put_response_2.json()

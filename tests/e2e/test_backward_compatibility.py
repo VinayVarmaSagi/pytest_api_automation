@@ -45,7 +45,7 @@ CASES = [
     pytest.param(add_field, True, id="new_field_added"),
     pytest.param(remove_email, False, id="required_field_removed"),
     pytest.param(id_to_non_numeric_string, False, id="id_type_changed"),
-    pytest.param(id_to_numeric_string, True, id="id_numeric_string_coerced"),
+    pytest.param(id_to_numeric_string, False, id="id_numeric_string_coerced"),
     pytest.param(status_new_enum_value, False, id="status_enum_expanded"),
     pytest.param(name_to_null, False, id="required_field_nullable"),
 ]

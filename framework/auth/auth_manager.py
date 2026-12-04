@@ -14,7 +14,7 @@ class AuthManager:
     def get_headers(self):
         return {"Authorization":f"Bearer {self.get_valid_token()}"}
 
-    def _is_token_expired(self):
+    def is_token_expired(self):
         return time.time() - self._token_issued_at > self._token_ttl_seconds
 
 
@@ -23,6 +23,6 @@ class AuthManager:
         return self._token
 
     def get_valid_token(self):
-        if self._is_token_expired():
+        if self.is_token_expired():
             return self._refresh_token()
         return self._token

@@ -27,14 +27,14 @@ def test_positive_auth(test_data):
 @pytest.mark.negative
 def test_negative_auth_manager_refresh_logic():
     auth = AuthManager(token="invalid",token_ttl_seconds=1)
-    assert auth.is_token_expired()==False
+    assert not auth.is_token_expired()
     time.sleep(1.5)
-    assert auth.is_token_expired() == True
+    assert auth.is_token_expired()
     old_issued_at=auth._token_issued_at
     auth.get_valid_token()
     new_issued_at=auth._token_issued_at
     assert new_issued_at>old_issued_at
-    assert auth.is_token_expired() == False
+    assert not auth.is_token_expired()
 
 @pytest.mark.regression
 @pytest.mark.security
@@ -68,7 +68,7 @@ def test_negative_auth_token_corrupted_mid_suite(make_client, test_data):
 
 
     auth._token = "corrupted"
-    assert auth.is_token_expired() == False
+    assert not auth.is_token_expired()
 
     bad_response = client.post("public/v2/users", request_body=payload,
                                auth=auth._token, **request)
